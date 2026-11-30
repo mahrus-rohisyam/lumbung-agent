@@ -48,6 +48,7 @@ That's all — Antigravity loads `plugin.json`, `hooks.json`, `rules/AGENTS.md`,
 | Rules | Loaded into every session (`rules/AGENTS.md`): working habits, orchestration & quality gates, English docs/voice, and registry governance |
 | Scripts | `scripts/clean_unicode.py` (strip/check invisible Unicode watermarks, bidi controls, non-ASCII spaces), `scripts/report.py` |
 | Duplicate guard | Blocks a new agent file that copies an existing agent |
+| Unicode hook | Claude Code: strips invisible Unicode from every file Claude writes with Write/Edit, warns at Stop about other changed files |
 | Usage log | Every subagent run on this machine, kept in the plugin's data folder |
 
 Repo-bound agents (for example a project-specific agent in `~/projects/my-app`) stay in their repo and are listed in [REGISTRY.md](REGISTRY.md).

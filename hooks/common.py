@@ -67,7 +67,7 @@ def location_path(row):
 def frontmatter(text):
     """Very small YAML-frontmatter reader: top-level `key: value` lines and `# comments`."""
     out, comments = {}, []
-    lines = text.lstrip("﻿").splitlines()
+    lines = text.lstrip("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         return out, comments
     for line in lines[1:]:

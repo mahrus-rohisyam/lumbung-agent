@@ -23,7 +23,7 @@
 - **Run Lumbung quality gates automatically** without waiting to be asked:
   - Adding or bumping a dependency: run `dependency-auditor` (or read `dependency-check`) before installing or editing manifests.
   - Changes touching input handling, auth, sessions, authorization, SQL, files/uploads, redirects, secrets, headers, or webhooks: run `security-reviewer` (or read `secure-coding`).
-  - Before reporting any finished code change as done: run `clean_unicode.py --diff` (use `--fix` on your own diff), then run `slop-reviewer` (`code-slop` + `no-ai-slop` for docs/copy/commits) and `code-quality` for non-trivial changes.
+  - Before reporting any finished code change as done: in Claude Code, the plugin hooks clean files written with Write/Edit and warn at Stop about the rest. Elsewhere, or after a Stop warning, run `clean_unicode.py --diff` (use `--fix` on your own diff). Then run `slop-reviewer` (`code-slop` + `no-ai-slop` for docs/copy/commits) and `code-quality` for non-trivial changes.
   - Domain tasks (CI/CD, Docker, SEO, marketing, ads): load the matching Lumbung skill (`ci-cd`, `docker-deploy`, `seo-audit`, `marketing`, `ads-making`).
 - **Delegate proactively when work scales:**
   - Broad codebase exploration or multi-folder research: delegate to a read-only subagent (`research` / `Explore`) to keep the main context clean.
