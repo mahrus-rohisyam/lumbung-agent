@@ -19,9 +19,13 @@ lumbung-agent/
 │   ├── run.sh              # finds a working Python, then runs a hook script
 │   ├── common.py           # paths, registry and frontmatter parsing
 │   ├── guard_agent.py      # duplicate guard (Claude Code + Antigravity payloads)
+│   ├── clean_unicode_hook.py # strips invisible Unicode after writes, warns at Stop
 │   └── log_usage.py        # usage log (Claude Code SubagentStart/SubagentStop)
 ├── rules/AGENTS.md         # rules text loaded into every session
-├── scripts/report.py       # usage summary
+├── scripts/
+│   ├── clean_unicode.py    # invisible Unicode / watermark checker and fixer
+│   └── report.py           # usage summary
+├── tests/                  # python3 -m unittest discover tests
 ├── REGISTRY.md
 └── docs/
 ```
@@ -36,7 +40,7 @@ A marketplace added from a local directory path behaves differently. The plugin 
 
 ## Hooks
 
-`hooks/hooks.json` registers four hooks. Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` with the plugin's folder.
+`hooks/hooks.json` registers six hooks. Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` with the plugin's folder.
 
 | Event | Matcher | Runs | Timeout |
 |---|---|---|---|
@@ -44,8 +48,21 @@ A marketplace added from a local directory path behaves differently. The plugin 
 | PreToolUse | `Write\|Edit\|MultiEdit` | `guard_agent.py` | 10 s |
 | SubagentStart | `*` | `log_usage.py` | 5 s |
 | SubagentStop | `*` | `log_usage.py` | 5 s |
+| PostToolUse | `Write\|Edit\|MultiEdit\|NotebookEdit` | `clean_unicode_hook.py` (fix) | 10 s |
+| Stop | all | `clean_unicode_hook.py` (check only) | 15 s |
 
 **Rules.** In Antigravity, `rules/AGENTS.md` is loaded automatically while the plugin is enabled. In Claude Code, a `SessionStart` hook prints `rules/AGENTS.md` to stdout (`startup|resume|clear|compact`), so the rules arrive after `/clear` and compaction as well.
+
+**Invisible Unicode.** After every Write, Edit, MultiEdit or NotebookEdit, `clean_unicode_hook.py` runs `scripts/clean_unicode.py --fix` on that one file: zero-width characters, bidi controls, Unicode tag characters and odd spaces (U+202F, U+2028, ...) go. If anything changed, Claude gets a note to re-read the file before its next Edit. Files written through Bash are not tool writes. For those, the `Stop` hook checks (but never modifies) changed files in the git working tree, up to 1 MB each, and shows a warning. Each finding is shown once per session, so an untouched file does not nag every turn. Hook errors go to `hook-errors.log` in the plugin data folder.
+
+What it leaves alone on purpose:
+
+- ZWJ/ZWNJ between emoji (the family emoji) or between letters of joining scripts (Arabic, Persian, Indic), LRM/RLM next to RTL text, well-formed emoji flag tag sequences (any other tag run is stripped), CJK variation selectors, and a BOM at the start of a file.
+- U+00A0 NO-BREAK SPACE in `.md`, `.mdx`, `.html`, `.htm` and `.txt` files.
+- Typography (em dash, curly quotes, ellipsis). That needs `--ascii-punct`, which the hooks never pass. Prose style is `no-ai-slop`'s job.
+- A file with the marker `lumbung-allow-unicode` in its first five lines, for fixtures that need the characters. A mention further down does nothing.
+
+Writes are byte-exact (CRLF and the leading BOM survive), and U+2028/U+2029 become a space rather than a newline so string literals stay intact. Antigravity has no equivalent hook yet; there, run `clean_unicode.py --diff --fix` by hand.
 
 **Running Python on Linux, macOS and Windows.** The hooks are shell-form commands (`sh run.sh <script>`). On Linux and macOS they run in `sh`, on Windows in Git Bash. `run.sh` tries `python3`, `python` and `py -3` in turn. It runs a one-line check with each and uses the first that passes, because on Windows `python3` is often the Microsoft Store stub that exists but does not run anything. It then `exec`s the script with the hook input still on stdin. If no Python works, it exits 0 and the hook does nothing. Exec form (`command` + `args`) would avoid the shell, but it needs one fixed executable name, and no single name exists across all operating systems.
 

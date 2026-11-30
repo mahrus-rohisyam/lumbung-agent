@@ -54,8 +54,9 @@ SPACE_REPLACEMENTS = {
     0x2008: " ",   # PUNCTUATION SPACE
     0x2009: " ",   # THIN SPACE
     0x200A: " ",   # HAIR SPACE
-    0x2028: "\n",  # LINE SEPARATOR
-    0x2029: "\n",  # PARAGRAPH SEPARATOR
+    # A space, not "\n": a real newline inside a JS/Python/JSON string literal breaks the file.
+    0x2028: " ",   # LINE SEPARATOR
+    0x2029: " ",   # PARAGRAPH SEPARATOR
     0x202F: " ",   # NARROW NO-BREAK SPACE (common LLM watermark)
     0x205F: " ",   # MEDIUM MATHEMATICAL SPACE
     0x3000: " ",   # IDEOGRAPHIC SPACE
@@ -85,12 +86,79 @@ def is_tag_or_vs_smuggling(cp):
     return (0xE0000 <= cp <= 0xE007F) or (0xE0100 <= cp <= 0xE01EF)
 
 
-def replacement_for(ch, idx, ascii_punct):
+# A file whose first MARKER_LINES lines contain this marker is skipped (fixtures that need the
+# characters on purpose). Only the head counts, so a mention further down disables nothing.
+ALLOW_MARKER = "lumbung-allow-unicode"
+MARKER_LINES = 5
+
+JOINERS = {0x200C, 0x200D}       # ZWNJ, ZWJ
+DIRECTION_MARKS = {0x200E, 0x200F, 0x061C}  # LRM, RLM, ALM
+BLACK_FLAG = 0x1F3F4             # base of emoji tag sequences such as the England flag
+CANCEL_TAG = 0xE007F
+
+
+def _joins(ch):
+    """True for characters a ZWJ/ZWNJ legitimately sits next to: emoji, and letters or marks of
+    scripts that use joiners for shaping (Hebrew onwards, excluding CJK and Hangul)."""
+    if ch is None:
+        return False
+    cp, cat = ord(ch), unicodedata.category(ch)
+    if cat in ("So", "Sk") or cp in (0xFE0F, 0x20E3):
+        return True
+    if not cat.startswith(("L", "M")) or cp < 0x0590:
+        return False
+    return not (0x2E80 <= cp <= 0xA4CF or 0xAC00 <= cp <= 0xD7AF or 0xF900 <= cp <= 0xFAFF or cp >= 0x20000)
+
+
+def flag_tag_indices(text):
+    """Indices of tag characters that form a real emoji flag: U+1F3F4, then 1-7 tag digits or
+    lowercase letters, then CANCEL TAG. Any other tag run is hidden text and gets stripped."""
+    keep = set()
+    i = text.find(chr(BLACK_FLAG))
+    while i != -1:
+        j = i + 1
+        while j < len(text) and (0xE0030 <= ord(text[j]) <= 0xE0039 or 0xE0061 <= ord(text[j]) <= 0xE007A):
+            j += 1
+        if 1 <= j - i - 1 <= 7 and j < len(text) and ord(text[j]) == CANCEL_TAG:
+            keep.update(range(i + 1, j + 1))
+        i = text.find(chr(BLACK_FLAG), i + 1)
+    return keep
+
+
+def _is_rtl(ch):
+    return ch is not None and unicodedata.bidirectional(ch) in ("R", "AL")
+
+
+def is_legitimate(text, idx, flag_tags):
+    """True when an invisible character is doing real work and must stay.
+
+    Watermarks get inserted into ASCII prose and code; the cases below only fire
+    next to emoji, joining scripts, RTL text or CJK ideographs.
+    """
+    cp = ord(text[idx])
+    prev = text[idx - 1] if idx > 0 else None
+    nxt = text[idx + 1] if idx + 1 < len(text) else None
+    if cp in JOINERS:
+        # Emoji ZWJ sequences, Persian/Arabic/Indic shaping.
+        return _joins(prev) and _joins(nxt)
+    if cp in DIRECTION_MARKS:
+        return _is_rtl(prev) or _is_rtl(nxt)
+    if 0xE0020 <= cp <= CANCEL_TAG:
+        return idx in flag_tags
+    if 0xE0100 <= cp <= 0xE01EF:
+        # Ideographic variation sequences.
+        return prev is not None and unicodedata.name(prev, "").startswith("CJK")
+    return False
+
+
+def replacement_for(ch, idx, ascii_punct, keep_nbsp=False):
     cp = ord(ch)
     if cp == 0xFEFF and idx == 0:
         return None
     if cp in STRIP_CODEPOINTS or is_tag_or_vs_smuggling(cp):
         return ""
+    if keep_nbsp and cp == 0x00A0:
+        return None
     if cp in SPACE_REPLACEMENTS:
         return SPACE_REPLACEMENTS[cp]
     if ascii_punct and cp in ASCII_PUNCT_REPLACEMENTS:
@@ -108,7 +176,7 @@ def is_binary(raw):
     return b"\x00" in raw[:8192]
 
 
-def process_file(path, fix=False, ascii_punct=False):
+def process_file(path, fix=False, ascii_punct=False, keep_nbsp=False):
     try:
         raw = path.read_bytes()
     except OSError as exc:
@@ -120,14 +188,19 @@ def process_file(path, fix=False, ascii_punct=False):
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return []
+    if ALLOW_MARKER in "\n".join(text.split("\n", MARKER_LINES)[:MARKER_LINES]):
+        return []
 
     findings = []
     out_chars = []
     line, col = 1, 1
     changed = False
+    flag_tags = flag_tag_indices(text)
 
     for idx, ch in enumerate(text):
-        rep = replacement_for(ch, idx, ascii_punct)
+        rep = replacement_for(ch, idx, ascii_punct, keep_nbsp)
+        if rep == "" and is_legitimate(text, idx, flag_tags):
+            rep = None
         if rep is not None:
             action = "remove" if rep == "" else f"replace with {rep!r}"
             findings.append((path, line, col, char_label(ch), action))
@@ -142,7 +215,8 @@ def process_file(path, fix=False, ascii_punct=False):
             col += 1
 
     if fix and changed:
-        path.write_text("".join(out_chars), encoding="utf-8")
+        # write_bytes, not write_text: write_text turns "\r\n" into "\r\r\n" on Windows.
+        path.write_bytes("".join(out_chars).encode("utf-8"))
     return findings
 
 
@@ -207,6 +281,8 @@ def main():
                         help="Scan git changed files (working tree by default, or BASE...HEAD).")
     parser.add_argument("--staged", action="store_true", help="Scan staged git files.")
     parser.add_argument("--fix", action="store_true", help="Rewrite files in place.")
+    parser.add_argument("--keep-nbsp", action="store_true",
+                        help="Leave U+00A0 NO-BREAK SPACE alone (French typography, HTML/Markdown spacing).")
     parser.add_argument("--ascii-punct", action="store_true",
                         help="Also normalize smart quotes, non-breaking hyphens, and dashes to ASCII.")
     args = parser.parse_args()
@@ -222,7 +298,8 @@ def main():
 
     all_findings = []
     for path in files:
-        all_findings.extend(process_file(path, fix=args.fix, ascii_punct=args.ascii_punct))
+        all_findings.extend(process_file(path, fix=args.fix, ascii_punct=args.ascii_punct,
+                                         keep_nbsp=args.keep_nbsp))
 
     for path, line, col, label, action in all_findings:
         prefix = "fixed" if args.fix else "found"
