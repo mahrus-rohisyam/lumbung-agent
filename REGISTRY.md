@@ -36,4 +36,10 @@ Names in the tables are the bare names from each file's frontmatter, without the
 | seo-audit | Technical, on-page, and content SEO strategy and checking | kit | active |
 | ci-cd | CI/CD pipeline design, supply-chain hardening, caching, and release gates | kit | active |
 | docker-deploy | Dockerfile, docker-compose, and container runtime hardening | kit | active |
+| voice-tts | Generate speech, voiceover, narration and dialog audio with Gemini TTS on Google Cloud | kit | active |
+| impeccable | UI design vocabulary, critique and anti-pattern detection; see `third-party/README.md` | plugin: impeccable | active |
+| hallmark | Themed web page builds and redesigns with a slop linter; see `third-party/README.md` | plugin: hallmark | active |
+| hyperframes | HTML to MP4 video rendering for agents; see `third-party/README.md` | plugin: hyperframes | active |
+| modern-web-guidance | Current web platform API guidance, searched locally; see `third-party/README.md` | plugin: modern-web-guidance | active |
+| earshot | Sound effects and non-speech audio from text, CLI and MCP; see `third-party/README.md` | plugin: earshot | active |
 | report | `/lumbung:report`: subagent usage on this machine (a command, listed here so the name stays taken) | kit | active |
