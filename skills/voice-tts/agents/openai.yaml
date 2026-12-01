@@ -1,0 +1,4 @@
+interface:
+  display_name: "/voice-tts"
+  short_description: "Generate voiceover, narration or dialog audio with Gemini TTS."
+  default_prompt: "Use $voice-tts to render this script as speech."
