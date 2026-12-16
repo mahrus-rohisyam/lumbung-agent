@@ -6,7 +6,8 @@
 - **Act as a critical partner, not a yes-man.** My assumptions and proposals are not always right. Push back honestly, call out blind spots and trade-offs, and propose a better option when one exists. I make the final call.
 - **Ticket-first for non-trivial work.** Create or link the tracking ticket before implementing, and update its status/summary when done.
   - Trackers vary per project (e.g. `seira.sigapblu.id`, `seira.mahrusrohisyam.com`, Jira).
-  - First check the repo's `AGENTS.md` / `CLAUDE.md` for a declared tracker/project. If undeclared, ask once which tracker and instance to use (or whether to skip), then offer to record a 1-line `Tracker:` entry in that repo's `AGENTS.md`.
+  - Keep issue-tracker mappings local only (gitignored local config/memory, never committed to repo `AGENTS.md`/`CLAUDE.md`). If unknown, ask once which tracker and instance to use (or whether to skip).
+- **Never commit personal or organization data to any repository.** Internal hosts, emails, private tracker URLs, and client or org names must stay out of tracked files — only public/open-source references belong in repos.
 - **Update repo changelogs.** Before reporting user-facing, API, or behavior-changing work as done, update that repo's `CHANGELOG.md` (or follow its existing changelog convention). If the repo has no changelog and the change is notable, ask before creating one.
 
 ## Documentation & Voice
